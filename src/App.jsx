@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ArrowRight, Camera, Loader2, AlertTriangle } from "lucide-react";
 import Navbar from "./components/Navbar";
 import HeroStrip from "./components/HeroStrip";
@@ -11,8 +11,21 @@ import { useCatalog } from "./hooks/useCatalog";
 export default function App() {
   const { exams, services, loading, error } = useCatalog();
 
+   const [theme, setTheme] = useState(() => {
+    return localStorage.getItem("theme") || "light";
+  });
+
   const [selectedExamId, setSelectedExamId] = useState(null);
   const [selectedServiceId, setSelectedServiceId] = useState(null);
+
+    useEffect(() => {
+    document.documentElement.classList.toggle(
+      "dark",
+      theme === "dark"
+    );
+
+    localStorage.setItem("theme", theme);
+  }, [theme]);
 
   const selectedExam = exams.find((e) => e.id === selectedExamId) ?? null;
   const selectedService = services.find((s) => s.id === selectedServiceId) ?? null;
@@ -43,7 +56,10 @@ export default function App() {
     <div className="min-h-screen bg-background" style={{ fontFamily: "Inter, sans-serif" }}>
 
       {/* ── Navbar ── */}
-      <Navbar />
+      <Navbar
+        theme={theme}
+        setTheme={setTheme}
+      />
 
       {/* ── Main layout with sidebar ── */}
       <div className="flex">
@@ -147,27 +163,37 @@ export default function App() {
 
       {/* ── Footer ── */}
       <footer className="border-t border-border bg-card mt-10">
-        <div className="max-w-6xl mx-auto px-5 py-5 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-lg bg-primary flex items-center justify-center">
-              <Camera size={12} className="text-white" />
-            </div>
-            <span
-              className="text-sm font-bold text-foreground"
-              style={{ fontFamily: "Plus Jakarta Sans, sans-serif" }}
-            >
-              Naukari<span className="text-primary">Photo</span>
-            </span>
-          </div>
-          <p className="text-xs text-muted-foreground text-center">
-            Image processing powered by NaukariPhoto API · No raw files stored permanently
-          </p>
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            <button className="hover:text-foreground transition">Privacy</button>
-            <button className="hover:text-foreground transition">Terms</button>
-            <button className="hover:text-foreground transition">Contact</button>
-          </div>
+      <div className="max-w-6xl mx-auto px-5 py-6 flex flex-col md:flex-row items-center justify-between gap-4">
+
+        {/* Logo */}
+        <img
+          src="/logos/logo.png"
+          alt="NaukariPhoto"
+          className="h-18 w-auto object-contain"
+        />
+
+        {/* Copyright */}
+        <p className="text-xs text-muted-foreground text-center">
+          © {new Date().getFullYear()} NaukariPhoto. Resize photos for government
+          exams. No raw files stored permanently.
+        </p>
+
+        {/* Links */}
+        <div className="flex items-center gap-4 text-sm text-muted-foreground">
+          <button className="hover:text-primary transition">
+            Privacy
+          </button>
+
+          <button className="hover:text-primary transition">
+            Terms
+          </button>
+
+          <button className="hover:text-primary transition">
+            Contact
+          </button>
         </div>
+
+      </div>
       </footer>
     </div>
   );
