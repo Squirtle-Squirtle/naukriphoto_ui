@@ -1,131 +1,76 @@
+import { Menu, Moon, Sun, X } from "lucide-react";
 import { useState } from "react";
-import {
-  History,
-  Phone,
-  Heart,
-  HelpCircle,
-  Menu,
-  X,
-  Search,
-  Moon,
-  Sun,
-} from "lucide-react";
+import { getText } from "../translations";
 
-const NAV_LINKS = [
-  { label: "Past Exams", icon: <History size={15} /> },
-  { label: "Contact Us", icon: <Phone size={15} /> },
-  { label: "Support Us", icon: <Heart size={15} /> },
-  { label: "Help", icon: <HelpCircle size={15} /> },
-];
+export default function Navbar({
+  theme,
+  setTheme,
+  language,
+  setLanguage,
+  onOpenExams,
+}) {
+  const [open, setOpen] = useState(false);
 
-export default function Navbar({ theme, setTheme }) {
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const scrollTo = (id) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+    setOpen(false);
+  };
 
   return (
-    <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-md border-b border-border shadow-sm transition-colors duration-300">
-      <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
-
-        {/* Logo */}
-        <div className="flex items-center shrink-0">
-          <img
-            src="/logos/logo.png"
-            alt="NaukariPhoto"
-            className="h-14 w-auto object-contain"
-          />
-        </div>
-
-        {/* Desktop Navigation */}
-        <nav className="hidden md:flex items-center gap-1">
-          {NAV_LINKS.map((link) => (
-            <button
-              key={link.label}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-            >
-              {link.icon}
-              {link.label}
-            </button>
-          ))}
-        </nav>
-
-        {/* Search + Dark Mode */}
-        <div className="hidden md:flex items-center gap-3">
-
-          {/* Search */}
-          <div className="flex items-center px-3 py-2 rounded-xl border border-border bg-card shadow-sm focus-within:ring-2 focus-within:ring-primary transition-colors">
-            <Search
-              size={16}
-              className="text-muted-foreground mr-2"
-            />
-
-            <input
-              type="text"
-              placeholder="Search..."
-              className="bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground w-28"
-            />
-          </div>
-
-          {/* Theme Toggle */}
-          <button
-            onClick={() =>
-              setTheme(theme === "light" ? "dark" : "light")
-            }
-            className="p-2 rounded-xl border border-border bg-card hover:bg-muted transition-colors duration-300"
-            aria-label="Toggle theme"
-          >
-            {theme === "light" ? (
-              <Moon size={19} />
-            ) : (
-              <Sun size={19} />
-            )}
-          </button>
-
-        </div>
-
-        {/* Mobile Menu Button */}
-        <button
-          onClick={() => setMobileOpen(!mobileOpen)}
-          className="md:hidden p-2 rounded-lg hover:bg-muted transition"
-          aria-label="Toggle menu"
-        >
-          {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+    <header className="sticky top-0 z-50 border-b border-border bg-card/95 backdrop-blur">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
+        <button onClick={() => scrollTo("root")} className="flex items-center">
+          <img src="/logos/naukriphoto-logo.svg" alt="NaukriPhoto" className="h-12 w-auto" />
         </button>
 
+        <nav className="hidden items-center gap-2 md:flex">
+          <button onClick={() => scrollTo("root")} className="rounded-lg px-3 py-2 text-sm hover:bg-muted">
+            {getText(language, "home")}
+          </button>
+          <button onClick={onOpenExams} className="rounded-lg px-3 py-2 text-sm hover:bg-muted">
+            {getText(language, "allExams")}
+          </button>
+          <button onClick={() => scrollTo("image-tools")} className="rounded-lg px-3 py-2 text-sm hover:bg-muted">
+            {getText(language, "photoTools")}
+          </button>
+        </nav>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setLanguage(language === "en" ? "hi" : "en")}
+            className="rounded-lg border border-border px-3 py-2 text-sm font-semibold hover:bg-muted"
+            aria-label={getText(language, "language")}
+          >
+            {getText(language, "language")}
+          </button>
+          <button
+            onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+            className="rounded-lg p-2 hover:bg-muted"
+            aria-label="Toggle theme"
+          >
+            {theme === "light" ? <Moon size={19} /> : <Sun size={19} />}
+          </button>
+          <button
+            onClick={() => setOpen(!open)}
+            className="rounded-lg p-2 hover:bg-muted md:hidden"
+            aria-label="Toggle navigation"
+          >
+            {open ? <X size={20} /> : <Menu size={20} />}
+          </button>
+        </div>
       </div>
 
-      {/* Mobile Menu */}
-      {mobileOpen && (
-        <div className="md:hidden border-t border-border bg-card px-4 py-3 flex flex-col gap-1 transition-colors duration-300">
-
-          {NAV_LINKS.map((link) => (
-            <button
-              key={link.label}
-              className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted text-left transition-colors"
-            >
-              {link.icon}
-              {link.label}
-            </button>
-          ))}
-
-          {/* Mobile Theme Toggle */}
-          <button
-            onClick={() =>
-              setTheme(theme === "light" ? "dark" : "light")
-            }
-            className="flex items-center gap-2 mt-2 px-3 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-          >
-            {theme === "light" ? (
-              <>
-                <Moon size={18} />
-                Dark Mode
-              </>
-            ) : (
-              <>
-                <Sun size={18} />
-                Light Mode
-              </>
-            )}
+      {open && (
+        <div className="border-t border-border bg-card px-5 py-3 md:hidden">
+          <button onClick={() => scrollTo("root")} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted">
+            {getText(language, "home")}
           </button>
-
+          <button onClick={() => { onOpenExams(); setOpen(false); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted">
+            {getText(language, "allExams")}
+          </button>
+          <button onClick={() => scrollTo("image-tools")} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted">
+            {getText(language, "photoTools")}
+          </button>
         </div>
       )}
     </header>

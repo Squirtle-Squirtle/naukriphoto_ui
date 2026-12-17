@@ -1,363 +1,359 @@
-import { useState, useRef, useCallback } from "react";
-import { Upload, Download, ImageIcon, X, RefreshCw, ZoomIn, AlertCircle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  ImageIcon,
+  Loader2,
+  RefreshCw,
+  Upload,
+  X,
+} from "lucide-react";
 import { uploadImage, resizeImage } from "../services/imageService";
+import { resolvePxTarget } from "../services/catalogService";
 
-export default function ImageResizer() {
-  // File & preview state
-  const [originalFile, setOriginalFile]     = useState(null);
-  const [originalPreview, setOriginalPreview] = useState(null);
-  const [resizedPreview, setResizedPreview] = useState(null);
-  const [downloadUrl, setDownloadUrl]       = useState(null);
+function normalizeFormat(formats) {
+  const format = formats?.[0]?.toLowerCase();
+  return format === "jpg" || format === "jpeg" ? "jpeg" : "png";
+}
 
-  // Controls
-  const [width, setWidth]           = useState(350);
-  const [height, setHeight]         = useState(450);
-  const [lockAspect, setLockAspect] = useState(true);
-  const [quality, setQuality]       = useState(85);
-  const [format, setFormat]         = useState("jpeg"); // "jpeg" | "png" | "webp"
-  const [unit, setUnit]             = useState("px");   // "px" | "cm" | "inch"
-  const [dpi, setDpi]               = useState(96);
-
-  // UI state
-  const [dragOver, setDragOver]     = useState(false);
+export default function ImageResizer({
+  requirement = null,
+  examName = "",
+  language = "en",
+  onClose,
+}) {
+  const hi = language === "hi";
+  const target = requirement ? resolvePxTarget(requirement) : null;
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState("");
+  const [output, setOutput] = useState(null);
+  const [width, setWidth] = useState(target?.width ?? 350);
+  const [height, setHeight] = useState(target?.height ?? 450);
+  const [format, setFormat] = useState(
+    requirement ? normalizeFormat(requirement.format) : "jpeg"
+  );
   const [processing, setProcessing] = useState(false);
-  const [error, setError]           = useState(null);
+  const [error, setError] = useState("");
+  const [dragOver, setDragOver] = useState(false);
+  const inputRef = useRef(null);
 
-  const [originalDims, setOriginalDims] = useState(null); // { w, h }
-
-  const inputRef  = useRef(null);
-  const canvasRef = useRef(null);
-
-  // ── Load file ──────────────────────────────────────────────────────────────
-
-  const loadFile = (file) => {
-    if (!file.type.startsWith("image/")) return;
-    setOriginalFile(file);
-    setResizedPreview(null);
-    setDownloadUrl(null);
-    setError(null);
-    const url = URL.createObjectURL(file);
-    setOriginalPreview(url);
-    const img = new Image();
-    img.onload = () => {
-      setWidth(img.naturalWidth);
-      setHeight(img.naturalHeight);
-      setOriginalDims({ w: img.naturalWidth, h: img.naturalHeight });
+  useEffect(() => {
+    return () => {
+      if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
     };
-    img.src = url;
+  }, [preview]);
+
+  const selectFile = (selected) => {
+    if (!selected) return;
+    setError("");
+    setOutput(null);
+    if (!selected.type.startsWith("image/")) {
+      setError(hi ? "जेपीजी या पीएनजी फोटो चुनें." : "Please choose a JPG or PNG photo.");
+      return;
+    }
+    if (selected.size > 10 * 1024 * 1024) {
+      setError(hi ? "10 MB से छोटी फोटो चुनें." : "Please choose a photo smaller than 10 MB.");
+      return;
+    }
+    setFile(selected);
+    setPreview(URL.createObjectURL(selected));
   };
 
-  const handleDrop = useCallback((e) => {
-    e.preventDefault();
-    setDragOver(false);
-    const file = e.dataTransfer.files[0];
-    if (file) loadFile(file);
-  }, []);
-
-  // ── Aspect lock ────────────────────────────────────────────────────────────
-
-  const handleWidthChange = (val) => {
-    setWidth(val);
-    if (lockAspect && originalDims)
-      setHeight(Math.round((val / originalDims.w) * originalDims.h));
-  };
-
-  const handleHeightChange = (val) => {
-    setHeight(val);
-    if (lockAspect && originalDims)
-      setWidth(Math.round((val / originalDims.h) * originalDims.w));
-  };
-
-  // ── Resize via API ─────────────────────────────────────────────────────────
-
-  const handleResize = async () => {
-    if (!originalFile) return;
+  const processImage = async () => {
+    if (!file) {
+      setError(hi ? "पहले अपनी फोटो जोड़ें." : "Please add your photo first.");
+      return;
+    }
     setProcessing(true);
-    setError(null);
-
+    setError("");
+    setOutput(null);
     try {
-      // 1. Upload file → get imageId
-      const { imageId } = await uploadImage(originalFile);
-
-      // 2. Send resize request → get downloadUrl + final dims
-      const result = await resizeImage({ imageId, width, height, unit, dpi });
-
-      setDownloadUrl(result.downloadUrl);
-
-      // Show preview by fetching the resized image URL
-      setResizedPreview(result.downloadUrl);
+      const { imageId } = await uploadImage(file);
+      const result = await resizeImage({
+        imageId,
+        width: Number(width),
+        height: Number(height),
+        unit: "px",
+        dpi: 300,
+        format,
+        minFileSizeKB: requirement?.minSizeKB,
+        maxFileSizeKB: requirement?.maxSizeKB,
+      });
+      setOutput(result);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Something went wrong";
-      setError(msg);
-
-      // Fallback: do client-side resize so UI isn't broken while backend is offline
-      clientSideFallback();
+      const message = err instanceof Error ? err.message : "";
+      if (message.includes("identifier") || message.includes("could not be found")) {
+        setError(hi ? "अपनी फोटो फिर से जोड़ें." : "Please add your photo again.");
+      } else if (message.includes("temporarily unavailable")) {
+        setError(hi ? "फोटो सेवा व्यस्त है. थोड़ी देर बाद कोशिश करें." : "The photo service is busy. Please try again in a moment.");
+      } else if (message.includes("maximum file size")) {
+        setError(hi ? "यह फोटो परीक्षा के आकार में छोटा नहीं किया जा सकता." : "This photo can't be made small enough for the exam.");
+      } else {
+        setError(hi ? "फोटो तैयार नहीं हो सकी. फिर कोशिश करें." : "We couldn't make your photo. Please try again.");
+      }
     } finally {
       setProcessing(false);
     }
   };
 
-  // Client-side fallback (used when backend is unavailable / during development)
-  const clientSideFallback = () => {
-    if (!originalPreview) return;
-    const img = new Image();
-    img.onload = () => {
-      const canvas = canvasRef.current;
-      canvas.width  = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(img, 0, 0, width, height);
-      const mime = format === "jpeg" ? "image/jpeg" : format === "png" ? "image/png" : "image/webp";
-      const dataUrl = canvas.toDataURL(mime, format === "png" ? 1 : quality / 100);
-      setResizedPreview(dataUrl);
-      setDownloadUrl(dataUrl);
-    };
-    img.src = originalPreview;
+  const reset = () => {
+    setFile(null);
+    setPreview("");
+    setOutput(null);
+    setError("");
   };
 
-  // ── Download ───────────────────────────────────────────────────────────────
-
-  const handleDownload = () => {
-    if (!downloadUrl) return;
-    const a = document.createElement("a");
-    a.href = downloadUrl;
-    a.download = `naukari-photo.${format}`;
-    a.click();
+  const download = () => {
+    if (!output?.downloadUrl || output.meetsRequirements !== true) return;
+    const anchor = document.createElement("a");
+    anchor.href = output.downloadUrl;
+    anchor.download = output.fileName || `naukriphoto.${format === "jpeg" ? "jpg" : "png"}`;
+    anchor.click();
   };
 
-  // ── Reset ──────────────────────────────────────────────────────────────────
-
-  const handleReset = () => {
-    setOriginalFile(null);
-    setOriginalPreview(null);
-    setResizedPreview(null);
-    setDownloadUrl(null);
-    setOriginalDims(null);
-    setError(null);
-    setWidth(350);
-    setHeight(450);
-  };
-
-  const fileSizeKB = originalFile ? (originalFile.size / 1024).toFixed(1) : null;
-
-  // ── Render ─────────────────────────────────────────────────────────────────
+  const outputFormat = output?.format === "jpeg" ? "JPG" : "PNG";
+  const requirementFormat = requirement?.format?.some((format) =>
+    ["jpg", "jpeg"].includes(format.toLowerCase())
+  )
+    ? "JPG photo"
+    : "PNG photo";
+  const outputSize = output ? `${output.fileSizeKB.toFixed(1)} KB` : "";
+  const meetsRequirements = output?.meetsRequirements === true;
 
   return (
-    <section className="bg-card border border-border rounded-2xl overflow-hidden" id="resizer">
-      <canvas ref={canvasRef} className="hidden" />
-
-      {/* Section header */}
-      <div className="flex items-center gap-3 px-7 py-4 border-b border-border bg-muted/30">
-        <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">
-          <ZoomIn size={17} className="text-primary" />
+    <section
+      className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden"
+      id={requirement ? undefined : "image-tools"}
+    >
+      <div className="flex items-center gap-3 px-5 py-4 border-b border-border">
+        <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+          <ImageIcon size={19} className="text-primary" />
         </div>
-        <div>
-          <h2
-            className="text-sm font-bold text-foreground"
-            style={{ fontFamily: "Plus Jakarta Sans, sans-serif" }}
-          >
-            Image Resizer
+        <div className="min-w-0">
+          <h2 className="font-bold text-foreground">
+            {requirement
+              ? `${requirement.label} ${hi ? "तैयार करें" : "maker"}`
+              : hi ? "फोटो आकार बनाएं" : "Photo size maker"}
           </h2>
-          <p className="text-[11px] text-muted-foreground">
-            Resize to exact exam specifications · powered by NaukariPhoto API
+          <p className="text-xs text-muted-foreground truncate">
+            {requirement
+              ? `${hi ? "परीक्षा" : "For"} ${examName}`
+              : hi ? "फोटो को ज़रूरी आकार में बनाएं" : "Make a photo fit the size you need"}
           </p>
         </div>
-        <div className="ml-auto hidden sm:flex gap-2 text-[11px] font-semibold text-muted-foreground">
-          {["JPEG", "PNG", "WEBP"].map((f) => (
-            <span key={f} className="px-2 py-1 bg-muted rounded-lg">{f}</span>
-          ))}
-        </div>
+        {onClose && (
+          <button
+            onClick={onClose}
+            className="ml-auto p-2 rounded-lg hover:bg-muted"
+            aria-label="Close processor"
+          >
+            <X size={18} />
+          </button>
+        )}
       </div>
 
-      <div className="p-7">
-        {!originalFile ? (
-          /* ── Drop zone ── */
+      <div className="p-5 space-y-5">
+        {error && (
+          <div className="flex gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <AlertCircle size={17} className="shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {!file ? (
           <div
-            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragOver(true);
+            }}
             onDragLeave={() => setDragOver(false)}
-            onDrop={handleDrop}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragOver(false);
+              selectFile(event.dataTransfer.files?.[0]);
+            }}
             onClick={() => inputRef.current?.click()}
-            className={`border-2 border-dashed rounded-2xl flex flex-col items-center justify-center gap-3 py-14 cursor-pointer transition-all ${
+            className={`rounded-2xl border-2 border-dashed px-5 py-10 text-center cursor-pointer transition ${
               dragOver
                 ? "border-primary bg-primary/5"
-                : "border-border bg-muted/20 hover:border-primary/40 hover:bg-primary/3"
+                : "border-border hover:border-primary/50 hover:bg-muted/30"
             }`}
           >
-            <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center">
-              <Upload size={26} className="text-primary" />
-            </div>
-            <div className="text-center">
-              <p className="font-bold text-foreground text-sm" style={{ fontFamily: "Plus Jakarta Sans, sans-serif" }}>
-                Drop your photo or signature here
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">JPG · PNG · WEBP · GIF supported</p>
-            </div>
-            <button className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition">
-              <Upload size={13} /> Browse files
-            </button>
+            <Upload size={28} className="mx-auto text-primary mb-3" />
+            <p className="font-semibold">{hi ? "अपनी फोटो जोड़ें" : "Add your photo"}</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {hi ? "जेपीजी या पीएनजी फोटो · 10 MB तक" : "JPG or PNG photo · up to 10 MB"}
+            </p>
             <input
               ref={inputRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png"
               className="hidden"
-              onChange={(e) => e.target.files?.[0] && loadFile(e.target.files[0])}
+              onChange={(event) => selectFile(event.target.files?.[0])}
             />
           </div>
         ) : (
-          /* ── Editor ── */
-          <div className="space-y-5">
-
-            {/* Error banner */}
-            {error && (
-              <div className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
-                <AlertCircle size={15} className="shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold">API error — showing client-side preview instead</p>
-                  <p className="text-red-500 mt-0.5">{error}</p>
-                </div>
-              </div>
-            )}
-
-            {/* Previews */}
+          <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Original</p>
-                <div className="rounded-xl overflow-hidden bg-muted/30 border border-border aspect-video flex items-center justify-center">
-                  <img src={originalPreview} alt="Original" className="max-w-full max-h-full object-contain" />
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground mb-2">
+                  {hi ? "आपकी फोटो" : "Your photo"}
+                </p>
+                <div className="aspect-[4/3] rounded-xl border border-border bg-muted/30 overflow-hidden flex items-center justify-center">
+                  <img src={preview} alt="Your photo" className="max-h-full max-w-full object-contain" />
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  {originalDims ? `${originalDims.w} × ${originalDims.h} px` : ""}
-                  {fileSizeKB ? ` · ${fileSizeKB} KB` : ""}
+                <p className="text-xs text-muted-foreground mt-2">
+                  {file.name} · {(file.size / 1024).toFixed(1)} KB
                 </p>
               </div>
-
-              <div className="space-y-2">
-                <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Resized Preview</p>
-                <div className="rounded-xl overflow-hidden bg-muted/30 border border-border aspect-video flex items-center justify-center">
-                  {resizedPreview ? (
-                    <img src={resizedPreview} alt="Resized" className="max-w-full max-h-full object-contain" />
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground mb-2">
+                  {hi ? "तैयार फोटो" : "Ready photo"}
+                </p>
+                <div className="aspect-[4/3] rounded-xl border border-border bg-muted/30 overflow-hidden flex items-center justify-center">
+                  {output ? (
+                    <img src={output.downloadUrl} alt="Ready photo" className="max-h-full max-w-full object-contain" />
                   ) : (
-                    <div className="text-center">
-                      <ImageIcon size={28} className="text-muted-foreground mx-auto mb-1.5" />
-                      <p className="text-xs text-muted-foreground">Click Resize to preview</p>
+                    <div className="text-center text-muted-foreground">
+                      <ImageIcon size={30} className="mx-auto mb-2" />
+                      <p className="text-xs">
+                        {hi ? "आपकी तैयार फोटो यहाँ दिखाई देगी" : "Your ready photo will appear here"}
+                      </p>
                     </div>
                   )}
                 </div>
-                {resizedPreview && (
-                  <p className="text-xs text-muted-foreground">{width} × {height} px · {format.toUpperCase()}</p>
+                {output && (
+                  <p className="text-xs text-muted-foreground mt-2">
+                    {width} × {height} {hi ? "पिक्सेल" : "pixels"} · {outputFormat} · {outputSize}
+                  </p>
                 )}
               </div>
             </div>
 
-            {/* Controls */}
-            <div className="bg-muted/20 rounded-xl p-5 space-y-4 border border-border">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Width</label>
-                  <input
-                    type="number" value={width} min={1}
-                    onChange={(e) => handleWidthChange(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-card text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Height</label>
-                  <input
-                    type="number" value={height} min={1}
-                    onChange={(e) => handleHeightChange(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-card text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Unit</label>
-                  <select
-                    value={unit} onChange={(e) => setUnit(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-card text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/30 transition appearance-none cursor-pointer"
-                  >
-                    <option value="px">px</option>
-                    <option value="cm">cm</option>
-                    <option value="inch">inch</option>
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">DPI</label>
-                  <input
-                    type="number" value={dpi} min={72} max={600} step={1}
-                    onChange={(e) => setDpi(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-card text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/30 transition"
-                  />
-                </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <label className="text-xs font-semibold text-muted-foreground">
+                {hi ? "फोटो चौड़ाई" : "Photo width"}
+                <input
+                  type="number"
+                  min="1"
+                  value={width}
+                  disabled={Boolean(requirement)}
+                  onChange={(event) => setWidth(Number(event.target.value))}
+                  className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground disabled:opacity-60"
+                />
+              </label>
+              <label className="text-xs font-semibold text-muted-foreground">
+                {hi ? "फोटो ऊँचाई" : "Photo height"}
+                <input
+                  type="number"
+                  min="1"
+                  value={height}
+                  disabled={Boolean(requirement)}
+                  onChange={(event) => setHeight(Number(event.target.value))}
+                  className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground disabled:opacity-60"
+                />
+              </label>
+              <label className="text-xs font-semibold text-muted-foreground">
+                {hi ? "फाइल प्रकार" : "File type"}
+                <select
+                  value={format}
+                  disabled={Boolean(requirement)}
+                  onChange={(event) => setFormat(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground disabled:opacity-60"
+                >
+                  <option value="jpeg">JPG</option>
+                  <option value="png">PNG</option>
+                </select>
+              </label>
+              <div className="text-xs font-semibold text-muted-foreground">
+                {hi ? "फोटो कैसे बनेगी" : "How it fits"}
+                <p className="mt-2 rounded-lg border border-border px-3 py-2 text-foreground">
+                  {hi ? "पूरी फोटो रखें" : "Keep the full photo"}
+                </p>
               </div>
+            </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Format</label>
-                  <select
-                    value={format} onChange={(e) => setFormat(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-card text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/30 transition appearance-none cursor-pointer"
-                  >
-                    <option value="jpeg">JPEG</option>
-                    <option value="png">PNG</option>
-                    <option value="webp">WEBP</option>
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-                    Quality — {quality}%
-                  </label>
-                  <input
-                    type="range" min={10} max={100} value={quality}
-                    onChange={(e) => setQuality(Number(e.target.value))}
-                    disabled={format === "png"}
-                    className="w-full mt-2 accent-primary cursor-pointer disabled:opacity-40"
-                  />
-                </div>
+            {requirement && (
+              <div className="rounded-xl border border-border bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
+                {hi ? "इस परीक्षा के लिए" : "For this exam"}: {width} × {height} {hi ? "पिक्सेल" : "pixels"}
+                {requirement.minSizeKB
+                  ? ` · ${hi ? `कम से कम ${requirement.minSizeKB}` : `at least ${requirement.minSizeKB}`} KB`
+                  : ""}
+                {requirement.maxSizeKB
+                  ? ` · ${hi ? `${requirement.maxSizeKB} तक` : `up to ${requirement.maxSizeKB}`} KB`
+                  : ""}
+                {requirement.format?.length ? ` · ${requirementFormat}` : ""}
               </div>
+            )}
 
-              {/* Aspect lock */}
-              <button
-                onClick={() => setLockAspect((v) => !v)}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                  lockAspect
-                    ? "bg-primary/10 border-primary/30 text-primary"
-                    : "bg-card border-border text-muted-foreground"
+            {output && (
+              <div
+                className={`rounded-xl border px-4 py-3 ${
+                  meetsRequirements
+                    ? "border-emerald-200 bg-emerald-50"
+                    : "border-amber-200 bg-amber-50"
                 }`}
               >
-                <span className={`w-3.5 h-3.5 rounded flex items-center justify-center border-2 transition ${lockAspect ? "bg-primary border-primary" : "border-current"}`}>
-                  {lockAspect && <span className="w-1.5 h-1.5 rounded-sm bg-white block" />}
-                </span>
-                Lock aspect ratio
-              </button>
-            </div>
-
-            {/* Action buttons */}
-            <div className="flex gap-3 flex-wrap">
-              <button
-                onClick={handleResize}
-                disabled={processing}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 disabled:opacity-60 transition"
-              >
-                {processing ? <RefreshCw size={15} className="animate-spin" /> : <ZoomIn size={15} />}
-                {processing ? "Processing…" : "Resize Image"}
-              </button>
-
-              {downloadUrl && (
-                <button
-                  onClick={handleDownload}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-semibold hover:bg-emerald-600 transition"
+                <div
+                  className={`flex items-center gap-2 text-sm font-semibold ${
+                    meetsRequirements ? "text-emerald-800" : "text-amber-800"
+                  }`}
                 >
-                  <Download size={15} /> Download
+                  {meetsRequirements ? <CheckCircle2 size={17} /> : <AlertCircle size={17} />}
+                  {meetsRequirements
+                    ? hi ? "आपकी फोटो तैयार है" : "Your photo is ready"
+                    : hi ? "कृपया जाँच करें" : "Please check"}
+                </div>
+                <p
+                  className={`mt-1 text-xs ${
+                    meetsRequirements ? "text-emerald-700" : "text-amber-700"
+                  }`}
+                >
+                  {width} × {height} {hi ? "पिक्सेल" : "pixels"} · {outputFormat} · {outputSize}
+                  {output.warning
+                    ? ` · ${output.warning.includes("below")
+                        ? hi
+                          ? "यह फोटो परीक्षा के लिए बहुत छोटी है. साफ फोटो चुनें."
+                          : "This photo is too small for the exam. Try a clearer photo."
+                        : output.warning}`
+                    : meetsRequirements
+                      ? hi
+                        ? " · यह परीक्षा के नियमों के अनुसार है."
+                        : " · It fits the rules for this exam."
+                      : hi
+                        ? " · यह फोटो अभी सभी नियमों के अनुसार नहीं है."
+                        : " · This photo doesn't fit all the rules yet."}
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-3">
+              <button
+                onClick={processImage}
+                disabled={processing}
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60"
+              >
+                {processing ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+                {processing
+                  ? hi ? "तैयार हो रही है…" : "Making it ready…"
+                  : hi ? "मेरी फोटो बनाएं" : "Make my photo"}
+              </button>
+              {output && (
+                <button
+                  onClick={download}
+                  disabled={!meetsRequirements}
+                  className="inline-flex items-center gap-2 rounded-xl border border-border px-5 py-2.5 text-sm font-semibold hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Download size={16} />
+                  {hi ? "फोटो सेव करें" : "Save photo"}
                 </button>
               )}
-
-              <button
-                onClick={handleReset}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border text-sm font-semibold text-muted-foreground hover:text-foreground transition ml-auto"
-              >
-                <X size={14} /> Clear
+              <button onClick={reset} className="ml-auto text-sm text-muted-foreground hover:text-foreground">
+                {hi ? "दूसरी फोटो चुनें" : "Choose another photo"}
               </button>
             </div>
-          </div>
+          </>
         )}
       </div>
     </section>

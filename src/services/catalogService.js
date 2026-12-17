@@ -12,7 +12,7 @@
 // Shape of each entry returned by loadCatalog():
 //   {
 //     id, type ("exam" | "service"), name, fullName, category,
-//     logoUrl, color, bg, date,
+//     logoUrl, color, bg, formStartDate, formEndDate, examDate,
 //     documents: [
 //       {
 //         id, label, type ("photo" | "signature" | "id" | "document"),
@@ -117,7 +117,15 @@ function parseEntry(entryEl) {
   const logoFile = text(entryEl.querySelector(":scope > logo"));
   const color = text(entryEl.querySelector(":scope > color")) || "#3b3bf5";
   const bg = text(entryEl.querySelector(":scope > bg")) || "#eeeeff";
-  const date = text(entryEl.querySelector(":scope > date"));
+  const legacyDate = text(entryEl.querySelector(":scope > date"));
+  const formStartDate =
+    text(entryEl.querySelector(":scope > formStartDate")) || "Not announced";
+  const formEndDate =
+    text(entryEl.querySelector(":scope > formEndDate")) || "Not announced";
+  const examDate =
+    text(entryEl.querySelector(":scope > examDate")) ||
+    legacyDate ||
+    "Not announced";
 
   const documentEls = Array.from(entryEl.querySelectorAll(":scope > documents > document"));
   const documents = documentEls.map(parseDocument).filter((d) => d !== null);
@@ -133,7 +141,9 @@ function parseEntry(entryEl) {
     logoUrl: logoFile ? `/logos/${logoFile}` : "/logos/_placeholder.svg",
     color,
     bg,
-    date,
+    formStartDate,
+    formEndDate,
+    examDate,
     documents,
   };
 }
@@ -161,7 +171,10 @@ export async function loadCatalog() {
     }
 
     const entryEls = Array.from(doc.querySelectorAll("catalog > entry"));
-    const entries = entryEls.map(parseEntry).filter((e) => e !== null);
+    const parsedEntries = entryEls.map(parseEntry).filter((e) => e !== null);
+    const entries = Array.from(
+      new Map(parsedEntries.map((entry) => [entry.id, entry])).values()
+    );
 
     cachedCatalog = entries;
     return entries;
@@ -176,6 +189,19 @@ export async function loadCatalog() {
 
 export function invalidateCatalogCache() {
   cachedCatalog = null;
+}
+
+export function formatDateLabel(value, language = "en") {
+  if (!value || value === "Not announced") return "Not announced";
+
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+
+  return date.toLocaleDateString(language === "hi" ? "hi-IN" : "en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 // ════════════════════════════════════════════════════════════════════════
@@ -209,34 +235,62 @@ export function resolvePxTarget(doc) {
 }
 
 /** Human-readable spec string, e.g. "350×450 px (3.5×4.5 cm @ 254 DPI)". */
-export function formatDimensions(doc) {
+export function formatDimensions(doc, language = "en") {
   const parts = [];
   if (doc.px) {
-    parts.push(`${doc.px.width}×${doc.px.height} px`);
+    parts.push(
+      language === "hi"
+        ? `${doc.px.width} × ${doc.px.height} पिक्सेल`
+        : `${doc.px.width} × ${doc.px.height} pixels`
+    );
   }
   if (doc.physical) {
-    const physStr = `${doc.physical.width}×${doc.physical.height} ${doc.physical.unit} @ ${doc.physical.dpi} DPI`;
+    const physStr = `${doc.physical.width} × ${doc.physical.height} ${doc.physical.unit}`;
     parts.push(doc.px ? `(${physStr})` : physStr);
   }
   return parts.join(" ");
 }
 
 /** Human-readable file spec, e.g. "JPG/PNG · 10–200 KB". */
-export function formatFileSpec(doc) {
+export function formatFileSpec(doc, language = "en") {
   const segments = [];
-  if (doc.format.length) segments.push(doc.format.join("/"));
+  if (doc.format.length) {
+    const hasJpeg = doc.format.some((format) =>
+      ["jpg", "jpeg"].includes(format.toLowerCase())
+    );
+    const hasPng = doc.format.some((format) =>
+      format.toLowerCase() === "png"
+    );
+    if (hasJpeg) segments.push(language === "hi" ? "जेपीजी फोटो" : "JPG photo");
+    if (hasPng) segments.push(language === "hi" ? "पीएनजी फोटो" : "PNG photo");
+  }
 
   if (doc.minSizeKB && doc.maxSizeKB) {
     segments.push(`${doc.minSizeKB}–${doc.maxSizeKB} KB`);
   } else if (doc.maxSizeKB) {
-    segments.push(`max ${doc.maxSizeKB} KB`);
+    segments.push(
+      language === "hi"
+        ? `${doc.maxSizeKB} KB तक`
+        : `up to ${doc.maxSizeKB} KB`
+    );
   } else if (doc.minSizeKB) {
-    segments.push(`min ${doc.minSizeKB} KB`);
+    segments.push(
+      language === "hi"
+        ? `कम से कम ${doc.minSizeKB} KB`
+        : `at least ${doc.minSizeKB} KB`
+    );
   }
 
-  const dims = formatDimensions(doc);
+  const dims = formatDimensions(doc, language);
   if (dims) segments.push(dims);
-  if (doc.background) segments.push(doc.background);
+  if (doc.background) {
+    const hindiBackground = {
+      "Light background": "हल्का बैकग्राउंड",
+      "Plain white background": "सादा सफेद बैकग्राउंड",
+      "White paper using black ink": "सफेद कागज़ पर काली स्याही",
+    }[doc.background];
+    segments.push(language === "hi" ? hindiBackground || doc.background : doc.background);
+  }
   if (doc.notes) segments.push(doc.notes);
 
   return segments.join(" · ");

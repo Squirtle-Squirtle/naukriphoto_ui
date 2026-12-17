@@ -1,108 +1,132 @@
-import { useState } from "react";
-import { ChevronDown, Search, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Search, X } from "lucide-react";
 import ExamLogo from "./ExamLogo";
+import { getExamFullName, getExamName, getText } from "../translations";
 
-function ExamSidebarCard({ exam, active, onSelect }) {
-  return (
-    <button
-      onClick={onSelect}
-      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left transition-all duration-200 ${
-        active
-          ? "bg-primary/10 border border-primary/30"
-          : "border border-transparent hover:bg-muted"
-      }`}
-    >
-      <ExamLogo src={exam.logoUrl} name={exam.name} color={exam.color} size={32} />
-      <div className="flex-1 min-w-0">
-        <p
-          className="font-semibold text-foreground text-xs truncate"
-          style={{ fontFamily: "Plus Jakarta Sans, sans-serif" }}
-        >
-          {exam.name}
-        </p>
-        <p className="text-xs text-muted-foreground truncate">
-          {exam.fullName || exam.name}
-        </p>
-      </div>
-      {active && (
-        <div className="shrink-0">
-          <ChevronDown size={14} className="text-primary" />
-        </div>
-      )}
-    </button>
-  );
-}
-
-/**
- * Right sidebar displaying all exams in a vertical list.
- * Supports search/filter and scrolling.
- */
-export default function ExamSidebar({ items, selectedId, onSelect }) {
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const filteredItems = items.filter((item) =>
-    item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (item.fullName && item.fullName.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+function ExamList({ items, selectedId, onSelect, query, setQuery, language }) {
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return items;
+    return items.filter((item) =>
+      [item.name, item.fullName, item.hindiName, item.hindiFullName, item.category]
+        .filter(Boolean)
+        .some((value) => value.toLowerCase().includes(needle))
+    );
+  }, [items, query]);
 
   return (
-    <div className="w-72 bg-card border-l border-border flex flex-col h-screen sticky top-14">
-      {/* Header */}
-      <div className="px-4 py-4 border-b border-border">
-        <h3
-          className="font-bold text-sm text-foreground mb-3"
-          style={{ fontFamily: "Plus Jakarta Sans, sans-serif" }}
-        >
-          All Exams
-        </h3>
-
-        {/* Search box */}
+    <>
+      <div className="p-4 border-b border-border">
         <div className="relative">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
-            type="text"
-            placeholder="Search exams..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-8 pr-3 py-2 text-xs bg-background border border-border rounded-lg focus:outline-none focus:ring-1 focus:ring-primary"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={getText(language, "searchPlaceholder")}
+            className="w-full rounded-xl border border-border bg-background py-2.5 pl-9 pr-9 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
-          {searchQuery && (
+          {query && (
             <button
-              onClick={() => setSearchQuery("")}
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 hover:bg-muted rounded"
+              onClick={() => setQuery("")}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded"
+              aria-label="Clear search"
             >
-              <X size={12} className="text-muted-foreground" />
+              <X size={14} />
             </button>
           )}
         </div>
       </div>
-
-      {/* Exam list */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="px-2 py-3 space-y-1">
-          {filteredItems.length === 0 ? (
-            <p className="text-xs text-muted-foreground text-center py-4">
-              {searchQuery ? "No exams found" : "No exams available"}
-            </p>
-          ) : (
-            filteredItems.map((exam) => (
-              <ExamSidebarCard
+      <div className="flex-1 overflow-y-auto p-3">
+        {filtered.length === 0 ? (
+          <p className="p-6 text-center text-sm text-muted-foreground">
+            {getText(language, "noExamFound")} “{query}”.
+          </p>
+        ) : (
+          <div className="space-y-1">
+            {filtered.map((exam) => (
+              <button
                 key={exam.id}
-                exam={exam}
-                active={selectedId === exam.id}
-                onSelect={() => onSelect(selectedId === exam.id ? null : exam.id)}
-              />
-            ))
-          )}
-        </div>
+                onClick={() => onSelect(exam.id)}
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${
+                  selectedId === exam.id
+                    ? "bg-primary/10 text-primary"
+                    : "hover:bg-muted"
+                }`}
+              >
+                <ExamLogo src={exam.logoUrl} name={exam.name} color={exam.color} size={34} />
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold">
+                    {getExamName(exam, language)}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {getExamFullName(exam, language)}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
+      <div className="border-t border-border px-4 py-3 text-center text-xs text-muted-foreground">
+        {filtered.length} of {items.length} exams
+      </div>
+    </>
+  );
+}
 
-      {/* Footer info */}
-      <div className="px-4 py-3 border-t border-border bg-muted/30">
-        <p className="text-xs text-muted-foreground text-center">
-          {filteredItems.length} of {items.length} exam{items.length !== 1 ? "s" : ""}
-        </p>
-      </div>
-    </div>
+export default function ExamSidebar({
+  items,
+  selectedId,
+  onSelect,
+  mobileOpen,
+  onClose,
+  language,
+}) {
+  const [query, setQuery] = useState("");
+
+  const select = (id) => {
+    onSelect(id);
+    onClose?.();
+  };
+
+  return (
+    <>
+      <aside className="hidden lg:flex w-72 shrink-0 h-[calc(100vh-4rem)] sticky top-16 flex-col border-l border-border bg-card">
+        <ExamList
+          items={items}
+          selectedId={selectedId}
+          onSelect={select}
+          query={query}
+          setQuery={setQuery}
+          language={language}
+        />
+      </aside>
+
+      {mobileOpen && (
+        <div className="fixed inset-0 z-[60] lg:hidden">
+          <button
+            className="absolute inset-0 bg-slate-950/40"
+            onClick={onClose}
+            aria-label="Close examination menu"
+          />
+          <aside className="absolute inset-y-0 left-0 flex w-[88%] max-w-sm flex-col bg-card shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <h2 className="font-bold">{getText(language, "allExams")}</h2>
+              <button onClick={onClose} className="rounded-lg p-2 hover:bg-muted" aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
+            <ExamList
+              items={items}
+              selectedId={selectedId}
+              onSelect={select}
+              query={query}
+              setQuery={setQuery}
+              language={language}
+            />
+          </aside>
+        </div>
+      )}
+    </>
   );
 }
