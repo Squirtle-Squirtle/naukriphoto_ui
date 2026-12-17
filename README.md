@@ -14,6 +14,9 @@ npm run dev
 
 Opens at `http://localhost:5173`.
 
+For the complete frontend handoff, read
+[Naukriphoto_UI_Context.md](./Naukriphoto_UI_Context.md).
+
 ## Build for production
 
 ```bash
@@ -37,10 +40,11 @@ nginx, etc. No server/runtime needed.
 - **Any static host**: just upload the contents of `dist/` after running
   `npm run build`.
 
-The only "backend" calls are in `src/services/imageService.js`, which
-hits `http://localhost:8081` / `:8082` for image upload/resize — point
-those at your real image-processing API before deploying, or the resizer
-will fall back to a client-side canvas resize automatically.
+The only backend calls are in `src/services/imageService.js`. The resizer
+currently requires the image-service (`:8081`) and conversion-service
+(`:8082`) to be running; it does not fall back to a client-side canvas
+resize. For a different deployment, set `VITE_IMAGE_SERVICE_URL` and
+`VITE_CONVERSION_SERVICE_URL` at build time.
 
 ## Adding a new exam or service
 

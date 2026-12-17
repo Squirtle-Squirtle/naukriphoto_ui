@@ -269,7 +269,7 @@ export default function ImageResizer({
               <div className="text-xs font-semibold text-muted-foreground">
                 {hi ? "फोटो कैसे बनेगी" : "How it fits"}
                 <p className="mt-2 rounded-lg border border-border px-3 py-2 text-foreground">
-                  {hi ? "पूरी फोटो रखें" : "Keep the full photo"}
+                  {hi ? "अपने हिसाब से काटें" : "Auto-crop to fit"}
                 </p>
               </div>
             </div>
